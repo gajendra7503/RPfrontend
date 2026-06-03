@@ -1,0 +1,102 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #ED1C25;
+  --color-primary-hover: #C8141C;
+  --color-primary-light: #FEE2E3;
+
+  --color-sidebar-bg: #1F2128;
+  --color-sidebar-border: #2E3139;
+  --color-sidebar-hover: #2A2D36;
+  --color-sidebar-active: #2A2D36;
+  --color-sidebar-text: #CBD5E1;
+  --color-sidebar-text-muted: #64748B;
+}
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background: #F4F5F7;
+  font-family: 'Inter', Arial, sans-serif;
+  color: #1A1D23;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* ── Dark mode overrides ──────────────────────────────────────────────────── */
+.dark body {
+  background: #0F1117;
+  color: #E5E7EB;
+}
+
+/* Page background */
+.dark .bg-white           { background-color: #1A1D23 !important; }
+.dark .bg-gray-50         { background-color: #111318 !important; }
+.dark .bg-gray-100        { background-color: #1E2128 !important; }
+
+/* Borders */
+.dark .border-gray-100    { border-color: #2A2D36 !important; }
+.dark .border-gray-200    { border-color: #2E3139 !important; }
+
+/* Text */
+.dark .text-gray-900      { color: #F3F4F6 !important; }
+.dark .text-gray-800      { color: #E5E7EB !important; }
+.dark .text-gray-700      { color: #D1D5DB !important; }
+.dark .text-gray-600      { color: #9CA3AF !important; }
+.dark .text-gray-500      { color: #6B7280 !important; }
+.dark .text-gray-400      { color: #4B5563 !important; }
+.dark .text-gray-300      { color: #374151 !important; }
+
+/* Inputs & selects */
+.dark input:not([type=range]),
+.dark select,
+.dark textarea {
+  background-color: #1E2128 !important;
+  border-color: #2E3139 !important;
+  color: #E5E7EB !important;
+}
+
+.dark input::placeholder  { color: #4B5563 !important; }
+
+/* Cards */
+.dark .shadow-sm          { box-shadow: 0 1px 3px 0 rgba(0,0,0,0.4) !important; }
+.dark .shadow-md          { box-shadow: 0 4px 6px -1px rgba(0,0,0,0.5) !important; }
+
+/* Stat / info panels */
+.dark .bg-gray-50.rounded-xl,
+.dark .bg-gray-50.rounded-lg { background-color: #1E2128 !important; }
+
+/* Navbar */
+.dark nav.bg-white,
+.dark div.bg-white.border-b { background-color: #1A1D23 !important; border-color: #2A2D36 !important; }
+
+/* Table rows */
+.dark .border-gray-50     { border-color: #1E2128 !important; }
+
+/* Hover states */
+.dark .hover\:bg-gray-50:hover { background-color: #1E2128 !important; }
+
+/* ── Mobile / PWA helpers ─────────────────────────────────────────────────── */
+
+/* Safe area for iOS home indicator */
+.safe-area-pb { padding-bottom: env(safe-area-inset-bottom, 0px); }
+
+/* Prevent tap highlight on mobile nav buttons */
+button, a { -webkit-tap-highlight-color: transparent; }
+
+/* Smooth scroll on mobile */
+html { scroll-behavior: smooth; -webkit-overflow-scrolling: touch; }
+
+/* Prevent horizontal overflow on mobile */
+body { overflow-x: hidden; }
+
+/* Full-width tables on mobile */
+@media (max-width: 640px) {
+  table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .recharts-wrapper { font-size: 10px !important; }
+}

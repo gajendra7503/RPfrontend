@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 192 192">
+  <rect width="192" height="192" rx="40" fill="#ED1C25"/>
+  <!-- R stem -->
+  <rect x="44" y="44" width="20" height="104" rx="6" fill="white"/>
+  <!-- R top bar -->
+  <rect x="44" y="44" width="72" height="20" rx="6" fill="white"/>
+  <!-- R bowl right -->
+  <rect x="96" y="44" width="20" height="20" rx="6" fill="white"/>
+  <!-- R mid connector -->
+  <rect x="96" y="84" width="20" height="20" rx="6" fill="white"/>
+  <!-- R mid bar -->
+  <rect x="44" y="84" width="72" height="20" rx="6" fill="white"/>
+  <!-- R leg diagonal -->
+  <polygon points="100,104 136,148 114,148 80,104" fill="white"/>
+  <!-- Mini chart line -->
+  <polyline points="116,158 128,136 140,144 152,118" stroke="white" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.7" fill="none"/>
+  <circle cx="152" cy="118" r="6" fill="white" opacity="0.9"/>
+</svg>
