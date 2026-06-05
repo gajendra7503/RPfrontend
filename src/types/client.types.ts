@@ -1,4 +1,4 @@
-export type GoalType = "RETIREMENT" | "HOUSE" | "EDUCATION" | "EMERGENCY" | "VEHICLE" | "TRAVEL" | "OTHER";
+export type GoalType = "RETIREMENT" | "HOUSE" | "EDUCATION" | "MARRIAGE" | "EMERGENCY" | "VEHICLE" | "TRAVEL" | "OTHER";
 export type GoalStatus = "ON_TRACK" | "AT_RISK" | "ACHIEVED";
 
 export interface Goal {

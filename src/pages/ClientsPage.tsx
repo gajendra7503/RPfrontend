@@ -120,8 +120,6 @@ const ClientsPage = () => {
   const [avatarFile,  setAvatarFile]  = useState<File | null>(null);
   const [imgUploading,setImgUploading]= useState(false);
 
-  const watchedName = useRef("");
-
   const {
     register, handleSubmit, reset, watch,
     formState: { errors, isSubmitting },

@@ -19,29 +19,43 @@ import RetirementReadinessScore from "../components/ui/RetirementReadinessScore"
 import SIPStepUpCalculator from "../components/ui/SIPStepUpCalculator";
 import TaxSavingCalculator from "../components/ui/TaxSavingCalculator";
 import AdvisorDocumentsTab from "../components/ui/AdvisorDocumentsTab";
+import WhatIfSimulator from "../components/ui/WhatIfSimulator";
+import NetWorthTracker from "../components/ui/NetWorthTracker";
+import FinancialCalculators from "../components/ui/FinancialCalculators";
+import MeetingNotesTab from "../components/ui/MeetingNotesTab";
+import BajajCalculators from "../components/ui/BajajCalculators";
+import { GoalCalc, EducationCalc, HouseCalc, OtherGoalCalc } from "../components/ui/GoalCalculators";
 
 // ── Schemas ───────────────────────────────────────────────────────────────────
 
+// Pre & Post Retirement returns are FIXED by Bajaj Capital — not user-editable
+const FIXED_PRE_ROR  = 12;  // % — Pre-Retirement Return
+const FIXED_POST_ROR = 8;   // % — Post-Retirement Return
+
 const planSchema = z.object({
-  currentAge:     z.number({ invalid_type_error: "Required" }).min(18, "Min 18").max(80, "Max 80"),
-  retirementAge:  z.number({ invalid_type_error: "Required" }).min(40, "Min 40").max(85, "Max 85"),
-  monthlyExpense: z.number({ invalid_type_error: "Required" }).min(1000, "Min ₹1,000"),
-  inflationRate:  z.number({ invalid_type_error: "Required" }).min(1, "Min 1%").max(30, "Max 30%"),
-  expectedReturn: z.number({ invalid_type_error: "Required" }).min(1, "Min 1%").max(50, "Max 50%"),
-  currentSavings: z.number({ invalid_type_error: "Required" }).min(0, "Min 0"),
+  currentAge:        z.number({ message: "Required" }).min(18, "Min 18").max(80, "Max 80"),
+  retirementAge:     z.number({ message: "Required" }).min(40, "Min 40").max(85, "Max 85"),
+  monthlyExpense:    z.number({ message: "Required" }).min(1000, "Min ₹1,000"),
+  inflationRate:     z.number({ message: "Required" }).min(1, "Min 1%").max(30, "Max 30%"),
+  currentSavings:    z.number({ message: "Required" }).min(0, "Min 0"),
+  lifeExpectancy:    z.number({ message: "Required" }).min(50, "Min 50").max(100, "Max 100"),
+  monthlySIPContrib: z.number({ message: "Required" }).min(0, "Min 0"),
 }).refine(d => d.retirementAge > d.currentAge, {
   message: "Retirement age must be greater than current age",
   path: ["retirementAge"],
+}).refine(d => d.lifeExpectancy > d.retirementAge, {
+  message: "Life expectancy must be greater than retirement age",
+  path: ["lifeExpectancy"],
 });
 type PlanForm = z.infer<typeof planSchema>;
 
 const goalSchema = z.object({
   title:               z.string().min(2, "Title required"),
   type:                z.string(),
-  targetAmount:        z.number({ invalid_type_error: "Required" }).min(1),
-  targetYear:          z.number({ invalid_type_error: "Required" }).min(new Date().getFullYear(), "Must be future year"),
-  currentSavings:      z.number({ invalid_type_error: "Required" }).min(0),
-  monthlyContribution: z.number({ invalid_type_error: "Required" }).min(0),
+  targetAmount:        z.number({ message: "Required" }).min(1),
+  targetYear:          z.number({ message: "Required" }).min(new Date().getFullYear(), "Must be future year"),
+  currentSavings:      z.number({ message: "Required" }).min(0),
+  monthlyContribution: z.number({ message: "Required" }).min(0),
   status:              z.string(),
   notes:               z.string().optional(),
 });
@@ -49,10 +63,11 @@ type GoalForm = z.infer<typeof goalSchema>;
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
+// RETIREMENT removed — handled exclusively via the Plans tab
 const GOAL_TYPES: { value: GoalType; label: string; icon: string; color: string }[] = [
-  { value: "RETIREMENT", label: "Retirement",     icon: "🏖️", color: "bg-red-50 border-red-200 text-red-700" },
   { value: "HOUSE",      label: "House/Property", icon: "🏠", color: "bg-blue-50 border-blue-200 text-blue-700" },
   { value: "EDUCATION",  label: "Education",      icon: "🎓", color: "bg-purple-50 border-purple-200 text-purple-700" },
+  { value: "MARRIAGE",   label: "Marriage",       icon: "💍", color: "bg-rose-50 border-rose-200 text-rose-700" },
   { value: "EMERGENCY",  label: "Emergency Fund", icon: "🛡️", color: "bg-yellow-50 border-yellow-200 text-yellow-700" },
   { value: "VEHICLE",    label: "Vehicle",        icon: "🚗", color: "bg-green-50 border-green-200 text-green-700" },
   { value: "TRAVEL",     label: "Travel",         icon: "✈️", color: "bg-pink-50 border-pink-200 text-pink-700" },
@@ -68,19 +83,67 @@ const STATUS_STYLES: Record<GoalStatus, string> = {
 const fmt = (n: number) =>
   `₹${Number(n).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 
-// ── Live Calculator ───────────────────────────────────────────────────────────
+// ── Slider with editable badge ────────────────────────────────────────────────
 
+const SliderField = ({ label, value, min, max, step, unit = "", error, onChange }: {
+  label: string; value: number; min: number; max: number;
+  step: number; unit?: string; error?: string;
+  onChange: (v: number) => void;
+}) => {
+  const [inputVal, setInputVal] = useState(String(value));
+  const [editing,  setEditing]  = useState(false);
+  const synced = editing ? inputVal : String(value);
+
+  const commit = (raw: string) => {
+    const n = parseFloat(raw);
+    if (!isNaN(n)) {
+      const clamped = Math.min(max, Math.max(min, n));
+      onChange(clamped);
+      setInputVal(String(clamped));
+    } else {
+      setInputVal(String(value));
+    }
+    setEditing(false);
+  };
+
+  return (
+    <div>
+      <div className="flex justify-between items-center mb-1">
+        <label className="text-xs font-medium text-gray-600">{label}</label>
+        <div className="flex items-center gap-1">
+          <input
+            type="text" value={synced}
+            onFocus={() => { setEditing(true); setInputVal(String(value)); }}
+            onChange={e => setInputVal(e.target.value)}
+            onBlur={e => commit(e.target.value)}
+            onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+            className="w-24 text-xs font-bold text-gray-900 bg-gray-100 px-2 py-0.5 rounded text-right border border-transparent focus:border-primary focus:bg-white focus:outline-none transition"
+          />
+          {unit && <span className="text-xs text-gray-500 whitespace-nowrap">{unit}</span>}
+        </div>
+      </div>
+      <input type="range" min={min} max={max} step={step} value={value}
+        onChange={e => { onChange(Number(e.target.value)); setInputVal(e.target.value); }}
+        className="w-full accent-primary h-1.5 rounded-full cursor-pointer" />
+      {error && <p className="text-xs text-red-500 mt-0.5">{error}</p>}
+    </div>
+  );
+};
+
+// ── Live Calculators ──────────────────────────────────────────────────────────
+
+// 25x rule (standard — stored as the canonical plan values)
 function calcPlan(d: Partial<PlanForm>) {
-  const { currentAge, retirementAge, monthlyExpense, inflationRate, expectedReturn, currentSavings } = d;
-  if (!currentAge || !retirementAge || !monthlyExpense || !inflationRate || !expectedReturn || currentSavings == null) return null;
+  const { currentAge, retirementAge, monthlyExpense, inflationRate, currentSavings } = d;
+  if (!currentAge || !retirementAge || !monthlyExpense || !inflationRate || currentSavings == null) return null;
   if (retirementAge <= currentAge) return null;
 
   const years = retirementAge - currentAge;
   const futureMonthlyExpense = monthlyExpense * Math.pow(1 + inflationRate / 100, years);
   const targetCorpus = futureMonthlyExpense * 12 * 25;
-  const monthlyRate = expectedReturn / 12 / 100;
+  const monthlyRate = FIXED_PRE_ROR / 12 / 100;
   const months = years * 12;
-  const futureSavings = currentSavings * Math.pow(1 + expectedReturn / 100, years);
+  const futureSavings = currentSavings * Math.pow(1 + FIXED_PRE_ROR / 100, years);
   const remaining = targetCorpus - futureSavings;
   const monthlyInvestment = remaining > 0
     ? (remaining * monthlyRate) / (Math.pow(1 + monthlyRate, months) - 1)
@@ -91,6 +154,59 @@ function calcPlan(d: Partial<PlanForm>) {
     targetCorpus: Math.round(targetCorpus),
     monthlyInvestment: Math.max(0, Math.round(monthlyInvestment)),
     yearsToRetirement: years,
+  };
+}
+
+// Bajaj formula — PV of Growing Annuity with FIXED PreROR / PostROR + life expectancy
+function calcBajaj(d: Partial<PlanForm>) {
+  const {
+    currentAge, retirementAge, monthlyExpense, inflationRate,
+    currentSavings, lifeExpectancy, monthlySIPContrib,
+  } = d;
+  if (!currentAge || !retirementAge || !monthlyExpense || !inflationRate ||
+      currentSavings == null || !lifeExpectancy)
+    return null;
+  if (retirementAge <= currentAge || lifeExpectancy <= retirementAge) return null;
+
+  const yearsToRetire     = retirementAge - currentAge;
+  const yearsInRetirement = lifeExpectancy - retirementAge;
+  const inf  = inflationRate    / 100;
+  const pre  = FIXED_PRE_ROR  / 100;
+  const post = FIXED_POST_ROR / 100;
+
+  // Inflated monthly expense at retirement
+  const inflatedExpense = monthlyExpense * Math.pow(1 + inf, yearsToRetire);
+
+  // Retirement Corpus = PV of Growing Annuity
+  let retCorpus: number;
+  if (Math.abs(post - inf) < 0.0001) {
+    retCorpus = inflatedExpense * 12 * yearsInRetirement / (1 + post);
+  } else {
+    retCorpus = inflatedExpense * 12
+      * ((1 - Math.pow((1 + inf) / (1 + post), yearsInRetirement)) / (post - inf));
+  }
+
+  // FV of current savings (lumpsum) + monthly SIP at PreROR
+  const fvSavings = currentSavings * Math.pow(1 + pre, yearsToRetire);
+  const monthly   = monthlySIPContrib ?? 0;
+  const mr        = pre / 12;
+  const months    = yearsToRetire * 12;
+  const fvSIP     = monthly > 0 ? monthly * ((Math.pow(1 + mr, months) - 1) / mr) : 0;
+  const savingsRY = fvSavings + fvSIP;
+
+  const shortageRY      = Math.max(0, retCorpus - savingsRY);
+  const lumpsum         = shortageRY > 0 ? shortageRY / Math.pow(1 + pre, yearsToRetire) : 0;
+  const annualFVFactor  = (Math.pow(1 + pre, yearsToRetire) - 1) / pre;
+  const additionalSIP   = shortageRY > 0 ? (shortageRY / annualFVFactor) / 12 : 0;
+
+  return {
+    yearsToRetire, yearsInRetirement,
+    inflatedExpense: Math.round(inflatedExpense),
+    retCorpus:       Math.round(retCorpus),
+    savingsRY:       Math.round(savingsRY),
+    shortageRY:      Math.round(shortageRY),
+    lumpsum:         Math.round(lumpsum),
+    additionalSIP:   Math.max(0, Math.round(additionalSIP)),
   };
 }
 
@@ -105,7 +221,7 @@ const ResultBadge = ({ label, value, highlight }: { label: string; value: string
 
 // ── Page ─────────────────────────────────────────────────────────────────────
 
-type Tab = "overview" | "plans" | "goals" | "tax" | "documents";
+type Tab = "overview" | "plans" | "goals" | "tax" | "documents" | "simulators" | "networth" | "notes";
 
 const ClientDetailPage = () => {
   const { id } = useParams<{ id: string }>();
@@ -128,16 +244,22 @@ const ClientDetailPage = () => {
   const [chartGoalId,    setChartGoalId]    = useState<number | null>(null);
   const [goalStatusFilter, setGoalStatusFilter] = useState<string>("ALL");
   const [goalTypeFilter,   setGoalTypeFilter]   = useState<string>("ALL");
+  const [goalCalcTab,      setGoalCalcTab]      = useState<GoalType>("MARRIAGE");
   const [goalSort,         setGoalSort]         = useState<string>("default");
 
   // Plan form with live watch
   const planForm = useForm<PlanForm>({
     resolver: zodResolver(planSchema),
-    defaultValues: { currentAge: 30, retirementAge: 60, monthlyExpense: 50000, inflationRate: 6, expectedReturn: 12, currentSavings: 500000 },
+    defaultValues: {
+      currentAge: 30, retirementAge: 60, monthlyExpense: 50000,
+      inflationRate: 6, currentSavings: 500000,
+      lifeExpectancy: 85, monthlySIPContrib: 0,
+    },
     mode: "onChange",
   });
-  const planValues = useWatch({ control: planForm.control });
-  const liveResult = calcPlan(planValues);
+  const planValues  = useWatch({ control: planForm.control });
+  const liveResult  = calcPlan(planValues);
+  const bajajResult = calcBajaj(planValues);
 
   const goalForm = useForm<GoalForm>({
     resolver: zodResolver(goalSchema),
@@ -163,11 +285,24 @@ const ClientDetailPage = () => {
 
   const onAddPlan = async (data: PlanForm) => {
     try {
+      // Build payload — include Bajaj extras so they're persisted
+      const b = calcBajaj(data);
+      const payload = {
+        ...data,
+        expectedReturn:       FIXED_PRE_ROR,    // always fixed
+        postRetirementReturn: FIXED_POST_ROR,   // always fixed
+        calculatorSource:     "BAJAJ",
+        lifeExpectancy:       data.lifeExpectancy,
+        shortageAtRetirement: b?.shortageRY        ?? null,
+        lumpsumRequired:      b?.lumpsum            ?? null,
+        additionalSipRequired:b?.additionalSIP      ?? null,
+        yearsInRetirement:    b?.yearsInRetirement  ?? null,
+      };
       if (editPlanId) {
-        await axiosInstance.put(`/clients/${id}/plans/${editPlanId}`, data);
+        await axiosInstance.put(`/clients/${id}/plans/${editPlanId}`, payload);
         toast.success("Plan updated");
       } else {
-        await axiosInstance.post(`/clients/${id}/plans`, data);
+        await axiosInstance.post(`/clients/${id}/plans`, payload);
         toast.success("Plan saved successfully");
       }
       setShowPlanForm(false);
@@ -179,15 +314,17 @@ const ClientDetailPage = () => {
     }
   };
 
-  const handleEditPlan = (plan: ClientPlan) => {
+  const handleEditPlan = (plan: ClientPlan & { lifeExpectancy?: number }) => {
     setEditPlanId(plan.id);
     planForm.reset({
-      currentAge:     plan.currentAge,
-      retirementAge:  plan.retirementAge,
-      monthlyExpense: plan.monthlyExpense,
-      inflationRate:  plan.inflationRate,
-      expectedReturn: plan.expectedReturn,
-      currentSavings: plan.currentSavings,
+      currentAge:           plan.currentAge,
+      retirementAge:        plan.retirementAge,
+      monthlyExpense:       plan.monthlyExpense,
+      inflationRate:        plan.inflationRate,
+      expectedReturn:       plan.expectedReturn,
+      currentSavings:       plan.currentSavings,
+      lifeExpectancy:    (plan as any).lifeExpectancy ?? 85,
+      monthlySIPContrib: 0,
     });
     setShowPlanForm(true);
   };
@@ -222,7 +359,7 @@ const ClientDetailPage = () => {
         await axiosInstance.post(`/clients/${id}/goals`, data);
         toast.success("Goal added");
       }
-      setShowGoalForm(false); setEditGoal(null); goalForm.reset();
+      setShowGoalForm(false); setEditGoal(null); goalForm.reset({ type: goalCalcTab, status: "ON_TRACK", currentSavings: 0, monthlyContribution: 0 });
       fetchClient();
     } catch (err: any) {
       toast.error(err.response?.data?.message || "Failed to save goal");
@@ -302,8 +439,11 @@ const ClientDetailPage = () => {
     { key: "overview", label: "Overview" },
     { key: "plans",    label: "Retirement Plans", count: client.plans.length },
     { key: "goals",    label: "Financial Goals",  count: client.goals.length },
-    { key: "tax",       label: "🇮🇳 Tax Calculator" },
-    { key: "documents", label: "📂 Documents" },
+    { key: "tax",        label: "🇮🇳 Tax Calculator" },
+    { key: "documents",  label: "📂 Documents" },
+    { key: "simulators", label: "🔮 Simulators" },
+    { key: "networth",   label: "💎 Net Worth" },
+    { key: "notes",      label: "📝 Meeting Notes" },
   ];
 
   return (
@@ -559,43 +699,105 @@ const ClientDetailPage = () => {
 
                 {showPlanForm ? (
                   <form onSubmit={planForm.handleSubmit(onAddPlan)} noValidate>
-                    <div className="grid grid-cols-2 gap-3">
-                      <Input label="Current Age" type="number" placeholder="30"
-                        error={planForm.formState.errors.currentAge?.message}
-                        {...planForm.register("currentAge", { valueAsNumber: true })} />
-                      <Input label="Retirement Age" type="number" placeholder="60"
-                        error={planForm.formState.errors.retirementAge?.message}
-                        {...planForm.register("retirementAge", { valueAsNumber: true })} />
-                      <Input label="Monthly Expense (₹)" type="number" placeholder="50000"
-                        error={planForm.formState.errors.monthlyExpense?.message}
-                        {...planForm.register("monthlyExpense", { valueAsNumber: true })} />
-                      <Input label="Current Savings (₹)" type="number" placeholder="500000"
-                        error={planForm.formState.errors.currentSavings?.message}
-                        {...planForm.register("currentSavings", { valueAsNumber: true })} />
-                      <Input label="Inflation Rate (%)" type="number" placeholder="6"
-                        error={planForm.formState.errors.inflationRate?.message}
-                        {...planForm.register("inflationRate", { valueAsNumber: true })} />
-                      <Input label="Expected Return (%)" type="number" placeholder="12"
-                        error={planForm.formState.errors.expectedReturn?.message}
-                        {...planForm.register("expectedReturn", { valueAsNumber: true })} />
+
+                    {/* ── Fixed return rates badge ── */}
+                    <div className="flex items-center gap-2 mb-4 p-3 bg-gray-50 rounded-xl border border-gray-100">
+                      <span className="text-xs text-gray-500 font-medium">Fixed by Bajaj Capital:</span>
+                      <span className="text-xs font-bold text-primary bg-red-50 border border-red-200 px-2.5 py-1 rounded-full">
+                        Pre-Retirement Return: {FIXED_PRE_ROR}%
+                      </span>
+                      <span className="text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-full">
+                        Post-Retirement Return: {FIXED_POST_ROR}%
+                      </span>
+                      <span className="ml-auto text-[10px] text-gray-400">🔒 Not editable</span>
                     </div>
 
-                    {/* Live result preview */}
-                    {liveResult && (
-                      <div className="mt-5 p-4 bg-gray-50 rounded-xl border border-gray-100">
-                        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">
-                          Live Preview
-                        </p>
-                        <div className="grid grid-cols-2 gap-2">
-                          <ResultBadge label="Future Monthly Expense"  value={fmt(liveResult.futureMonthlyExpense)} />
-                          <ResultBadge label="Target Corpus"           value={fmt(liveResult.targetCorpus)} highlight />
-                          <ResultBadge label="Required Monthly SIP"    value={fmt(liveResult.monthlyInvestment)} highlight />
-                          <ResultBadge label="Years to Retirement"     value={`${liveResult.yearsToRetirement} years`} />
+                    {/* ── Sliders ── */}
+                    <div className="space-y-4 mb-4">
+                      <SliderField
+                        label="Current Age" value={planValues.currentAge ?? 30}
+                        min={18} max={80} step={1} unit="yrs"
+                        error={planForm.formState.errors.currentAge?.message}
+                        onChange={v => planForm.setValue("currentAge", v, { shouldValidate: true })}
+                      />
+                      <SliderField
+                        label="Retirement Age" value={planValues.retirementAge ?? 60}
+                        min={40} max={85} step={1} unit="yrs"
+                        error={planForm.formState.errors.retirementAge?.message}
+                        onChange={v => planForm.setValue("retirementAge", v, { shouldValidate: true })}
+                      />
+                      <SliderField
+                        label="Life Expectancy" value={planValues.lifeExpectancy ?? 85}
+                        min={50} max={100} step={1} unit="yrs"
+                        error={planForm.formState.errors.lifeExpectancy?.message}
+                        onChange={v => planForm.setValue("lifeExpectancy", v, { shouldValidate: true })}
+                      />
+                      <SliderField
+                        label="Monthly Expense Today" value={planValues.monthlyExpense ?? 50000}
+                        min={5000} max={500000} step={5000} unit="₹/mo"
+                        error={planForm.formState.errors.monthlyExpense?.message}
+                        onChange={v => planForm.setValue("monthlyExpense", v, { shouldValidate: true })}
+                      />
+                      <SliderField
+                        label="Current Savings (₹)" value={planValues.currentSavings ?? 0}
+                        min={0} max={20000000} step={50000} unit="₹"
+                        error={planForm.formState.errors.currentSavings?.message}
+                        onChange={v => planForm.setValue("currentSavings", v, { shouldValidate: true })}
+                      />
+                      <SliderField
+                        label="Current Monthly SIP" value={planValues.monthlySIPContrib ?? 0}
+                        min={0} max={200000} step={1000} unit="₹/mo"
+                        error={planForm.formState.errors.monthlySIPContrib?.message}
+                        onChange={v => planForm.setValue("monthlySIPContrib", v, { shouldValidate: true })}
+                      />
+                      <SliderField
+                        label="Inflation Rate" value={planValues.inflationRate ?? 6}
+                        min={2} max={15} step={0.5} unit="%"
+                        error={planForm.formState.errors.inflationRate?.message}
+                        onChange={v => planForm.setValue("inflationRate", v, { shouldValidate: true })}
+                      />
+                    </div>
+
+                    {/* ── Live Bajaj results ── */}
+                    {bajajResult && (
+                      <div className="mt-1 mb-4 rounded-xl border border-primary/20 overflow-hidden">
+                        <div className="bg-primary px-4 py-2 flex items-center justify-between">
+                          <p className="text-xs font-bold text-white">🇮🇳 Bajaj Calculator — Live Results</p>
+                          <p className="text-[10px] text-white/70">PV of Growing Annuity Formula</p>
+                        </div>
+                        <div className="bg-primary/5 p-3 grid grid-cols-2 gap-2">
+                          <ResultBadge label="Inflated Monthly Expense"  value={fmt(bajajResult.inflatedExpense)} />
+                          <ResultBadge label="Retirement Corpus Required" value={fmt(bajajResult.retCorpus)} highlight />
+                          <ResultBadge label="Projected Savings at Ret."  value={fmt(bajajResult.savingsRY)} />
+                          <ResultBadge label="Shortage at Retirement"     value={fmt(bajajResult.shortageRY)}
+                            highlight={bajajResult.shortageRY > 0} />
+                          {bajajResult.shortageRY > 0 && (
+                            <>
+                              <ResultBadge label="Lumpsum Needed Today"  value={fmt(bajajResult.lumpsum)} />
+                              <ResultBadge label="Additional SIP/month"  value={`${fmt(bajajResult.additionalSIP)}/mo`} highlight />
+                            </>
+                          )}
+                        </div>
+                        <div className="bg-gray-50 px-4 py-2 grid grid-cols-3 text-center border-t border-gray-100">
+                          <div>
+                            <p className="text-[10px] text-gray-400">Years to Retire</p>
+                            <p className="text-xs font-bold text-gray-700">{bajajResult.yearsToRetire} yrs</p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] text-gray-400">Years in Retirement</p>
+                            <p className="text-xs font-bold text-gray-700">{bajajResult.yearsInRetirement} yrs</p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] text-gray-400">Status</p>
+                            <p className={`text-xs font-bold ${bajajResult.shortageRY === 0 ? "text-green-600" : "text-red-600"}`}>
+                              {bajajResult.shortageRY === 0 ? "✅ Fully Funded" : "⚠️ Shortfall"}
+                            </p>
+                          </div>
                         </div>
                       </div>
                     )}
 
-                    <div className="flex gap-3 mt-4">
+                    <div className="flex gap-3 mt-2">
                       <Button type="submit" disabled={planForm.formState.isSubmitting} className="flex-1">
                         {planForm.formState.isSubmitting ? "Saving..." : editPlanId ? "Update Plan" : "Save Plan"}
                       </Button>
@@ -608,7 +810,7 @@ const ClientDetailPage = () => {
                 ) : (
                   <div className="text-center py-8 text-gray-400 text-sm">
                     <div className="text-4xl mb-3">🧮</div>
-                    <p>Create a retirement plan and see live calculations before saving.</p>
+                    <p>Create a retirement plan with live Bajaj calculator results.</p>
                   </div>
                 )}
               </Card>
@@ -708,50 +910,77 @@ const ClientDetailPage = () => {
         ══════════════════════════════════════════════════════════════════ */}
         {tab === "goals" && (
           <div>
-            {/* Add/Edit Goal Form */}
-            {showGoalForm && (
+
+            {/* ── Add Goal Panel ── */}
+            {!showGoalForm && (
+              <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 mb-6">
+                <div className="flex items-center gap-2 mb-4">
+                  <span className="text-lg">➕</span>
+                  <h3 className="text-sm font-bold text-gray-900">Add Financial Goal</h3>
+                </div>
+
+                {/* Goal type icon tabs */}
+                <div className="grid grid-cols-4 sm:grid-cols-7 gap-2 mb-6">
+                  {GOAL_TYPES.map(gt => (
+                    <button key={gt.value} onClick={() => setGoalCalcTab(gt.value as GoalType)}
+                      className={`flex flex-col items-center gap-1.5 py-3 px-2 rounded-xl border transition-all text-center
+                        ${goalCalcTab === gt.value
+                          ? "border-primary bg-red-50 shadow-sm"
+                          : "border-gray-200 bg-gray-50 hover:border-gray-300 hover:bg-gray-100"}`}>
+                      <span className="text-2xl">{gt.icon}</span>
+                      <span className="text-[10px] font-semibold text-gray-600 leading-tight">{gt.label}</span>
+                    </button>
+                  ))}
+                </div>
+
+                {/* Content area */}
+                <div className="border-t border-gray-100 pt-5">
+                  {/* Marriage → GoalCalc */}
+                  {goalCalcTab === "MARRIAGE" && (
+                    <GoalCalc clientId={client.id} onGoalSaved={fetchClient} />
+                  )}
+
+                  {/* Education → EducationCalc */}
+                  {goalCalcTab === "EDUCATION" && (
+                    <EducationCalc clientId={client.id} onGoalSaved={fetchClient} />
+                  )}
+
+                  {/* House → HouseCalc */}
+                  {goalCalcTab === "HOUSE" && (
+                    <HouseCalc clientId={client.id} onGoalSaved={fetchClient} />
+                  )}
+
+                  {/* Vehicle / Travel / Emergency / Other → OtherGoalCalc */}
+                  {!["MARRIAGE", "EDUCATION", "HOUSE"].includes(goalCalcTab) && (
+                    <OtherGoalCalc
+                      clientId={client.id}
+                      goalType={goalCalcTab}
+                      onGoalSaved={fetchClient}
+                    />
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Edit Goal Form (edit only — triggered from goal cards) */}
+            {showGoalForm && editGoal && (
               <Card className="mb-6 border-l-4 border-l-primary">
-                <h2 className="text-sm font-semibold text-gray-800 mb-4">
-                  {editGoal ? "Edit Goal" : "Add Financial Goal"}
-                </h2>
+                <h2 className="text-sm font-semibold text-gray-800 mb-4">Edit Goal</h2>
                 <form onSubmit={goalForm.handleSubmit(onSaveGoal)} noValidate>
-
-                  {/* Goal type selector */}
-                  <div className="mb-4">
-                    <label className="text-sm font-medium text-gray-700 mb-2 block">Goal Type</label>
-                    <div className="grid grid-cols-4 md:grid-cols-7 gap-2">
-                      {GOAL_TYPES.map(gt => (
-                        <label key={gt.value}
-                          className={`flex flex-col items-center gap-1 p-2 rounded-xl border cursor-pointer transition-all text-center ${
-                            goalForm.watch("type") === gt.value
-                              ? "border-primary bg-red-50 shadow-sm"
-                              : "border-gray-200 bg-gray-50 hover:border-gray-300"
-                          }`}>
-                          <input type="radio" className="hidden" value={gt.value}
-                            {...goalForm.register("type")} />
-                          <span className="text-xl">{gt.icon}</span>
-                          <span className="text-[10px] font-medium text-gray-600 leading-tight">{gt.label}</span>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <Input label="Goal Title *" type="text" placeholder="e.g. Buy a House"
+                    <Input label="Goal Title *" type="text"
                       error={goalForm.formState.errors.title?.message}
                       {...goalForm.register("title")} />
                     <Input label="Target Amount (₹) *" type="number"
                       error={goalForm.formState.errors.targetAmount?.message}
                       {...goalForm.register("targetAmount", { valueAsNumber: true })} />
                     <Input label="Target Year *" type="number"
-                      placeholder={String(new Date().getFullYear() + 5)}
                       error={goalForm.formState.errors.targetYear?.message}
                       {...goalForm.register("targetYear", { valueAsNumber: true })} />
                     <Input label="Current Savings (₹)" type="number"
                       {...goalForm.register("currentSavings", { valueAsNumber: true })} />
                     <Input label="Monthly Contribution (₹)" type="number"
                       {...goalForm.register("monthlyContribution", { valueAsNumber: true })} />
-
                     <div className="flex flex-col gap-1">
                       <label className="text-sm font-medium text-gray-700">Status</label>
                       <select className="border border-gray-200 bg-gray-50 px-3 py-2.5 rounded-lg text-sm text-gray-800 outline-none focus:border-primary"
@@ -761,15 +990,13 @@ const ClientDetailPage = () => {
                         <option value="ACHIEVED">🏆 Achieved</option>
                       </select>
                     </div>
-
-                    <Input label="Notes (optional)" type="text" placeholder="Any notes about this goal"
+                    <Input label="Notes (optional)" type="text"
                       className="md:col-span-3"
                       {...goalForm.register("notes")} />
                   </div>
-
                   <div className="flex gap-3 mt-4">
                     <Button type="submit" disabled={goalForm.formState.isSubmitting}>
-                      {goalForm.formState.isSubmitting ? "Saving..." : editGoal ? "Update Goal" : "Save Goal"}
+                      {goalForm.formState.isSubmitting ? "Saving..." : "Update Goal"}
                     </Button>
                     <Button type="button" variant="outline"
                       onClick={() => { setShowGoalForm(false); setEditGoal(null); goalForm.reset(); }}>
@@ -778,18 +1005,6 @@ const ClientDetailPage = () => {
                   </div>
                 </form>
               </Card>
-            )}
-
-            {!showGoalForm && (
-              <div className="flex justify-end mb-4">
-                <Button onClick={() => {
-                  setEditGoal(null);
-                  goalForm.reset({ type: "OTHER", status: "ON_TRACK", currentSavings: 0, monthlyContribution: 0 });
-                  setShowGoalForm(true);
-                }}>
-                  + Add Goal
-                </Button>
-              </div>
             )}
 
             {client.goals.length === 0 ? (
@@ -1017,6 +1232,41 @@ const ClientDetailPage = () => {
             </div>
             <AdvisorDocumentsTab clientId={client.id} clientName={client.name} />
           </div>
+        )}
+
+
+        {/* ══════════════════════════════════════════════════════════════════
+            TAB: SIMULATORS (What-If + Insurance + Loan EMI + Inflation)
+        ══════════════════════════════════════════════════════════════════ */}
+        {tab === "simulators" && (
+          <BajajCalculators
+            baseCurrentAge     ={client.plans[0]?.currentAge       ?? 30}
+            baseRetirementAge  ={client.plans[0]?.retirementAge    ?? 60}
+            baseMonthlySavings ={client.plans[0]?.monthlyInvestment ?? 15000}
+            baseCurrentSavings ={client.plans[0]?.currentSavings   ?? 500000}
+            baseExpectedReturn ={client.plans[0]?.expectedReturn    ?? 12}
+            baseMonthlyExpense ={client.plans[0]?.monthlyExpense    ?? 50000}
+            baseInflationRate  ={client.plans[0]?.inflationRate     ?? 6}
+            clientId={client.id}
+            onPlanSaved={fetchClient}
+            onGoalSaved={fetchClient}
+          />
+        )}
+
+
+        {/* ══════════════════════════════════════════════════════════════════
+            TAB: NET WORTH
+        ══════════════════════════════════════════════════════════════════ */}
+        {tab === "networth" && (
+          <NetWorthTracker clientId={client.id} />
+        )}
+
+
+        {/* ══════════════════════════════════════════════════════════════════
+            TAB: MEETING NOTES
+        ══════════════════════════════════════════════════════════════════ */}
+        {tab === "notes" && (
+          <MeetingNotesTab clientId={client.id} />
         )}
 
       </div>

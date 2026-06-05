@@ -109,8 +109,8 @@ const GoalProjectionChart = ({
           />
 
           <Tooltip
-            formatter={(val: number, name: string) => [
-              fmtShort(val),
+            formatter={(val, name) => [
+              fmtShort(Number(val ?? 0)),
               name === "projected" ? "Projected Value" : "Target Amount",
             ]}
             labelFormatter={(y) => `Year: ${y}`}

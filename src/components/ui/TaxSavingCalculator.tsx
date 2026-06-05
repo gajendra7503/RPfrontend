@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid,
-  Tooltip, Legend, ResponsiveContainer, Cell,
+  Tooltip, Legend, ResponsiveContainer,
 } from "recharts";
 
 // ── Tax engine ────────────────────────────────────────────────────────────────
@@ -347,7 +347,7 @@ const TaxSavingCalculator = ({ defaultIncome = 1_200_000 }: Props) => {
             <XAxis dataKey="name" tick={{ fontSize: 10 }} tickLine={false} />
             <YAxis tick={{ fontSize: 9 }} tickLine={false} tickFormatter={fmtShort} width={52} />
             <Tooltip
-              formatter={(val: number, name: string) => [fmt(val), name === "old" ? "Old Regime" : "New Regime"]}
+              formatter={(val, name) => [fmt(Number(val ?? 0)), name === "old" ? "Old Regime" : "New Regime"]}
               contentStyle={{ fontSize: 11 }}
             />
             <Legend

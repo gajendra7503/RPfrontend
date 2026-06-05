@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
@@ -56,19 +56,19 @@ export default defineConfig({
         // Cache strategy: network-first for API, cache-first for assets
         runtimeCaching: [
           {
-            // API requests — network first, fallback to cache
-            urlPattern: /^https?:\/\/localhost:5000\/api\/.*/i,
+            // API requests — network first, fallback to cache (matches any backend)
+            urlPattern: /\/api\/.*/i,
             handler:    "NetworkFirst",
             options: {
               cacheName:         "api-cache",
-              expiration:        { maxEntries: 50, maxAgeSeconds: 5 * 60 },  // 5 min
+              expiration:        { maxEntries: 50, maxAgeSeconds: 5 * 60 },
               networkTimeoutSeconds: 10,
               cacheableResponse: { statuses: [0, 200] },
             },
           },
           {
             // Uploaded images (profile photos, documents)
-            urlPattern: /^https?:\/\/localhost:5000\/uploads\/.*/i,
+            urlPattern: /\/uploads\/.*/i,
             handler:    "CacheFirst",
             options: {
               cacheName:  "uploads-cache",

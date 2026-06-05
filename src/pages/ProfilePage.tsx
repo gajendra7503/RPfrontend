@@ -168,10 +168,14 @@ const TwoFactorCard = () => {
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div>
-                <label className="text-xs font-medium text-gray-600 block mb-1">Current Password</label>
-                <input type="password" value={password} onChange={e => { setPassword(e.target.value); setError(""); }}
+                <Input
+                  label="Current Password"
+                  type="password"
+                  value={password}
+                  onChange={e => { setPassword(e.target.value); setError(""); }}
                   placeholder="••••••••"
-                  className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition ${error ? "border-red-400" : "border-gray-200"}`} />
+                  error={error || undefined}
+                />
               </div>
               <div>
                 <label className="text-xs font-medium text-gray-600 block mb-1">Authenticator Code</label>

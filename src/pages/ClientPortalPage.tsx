@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type SetStateAction, type Dispatch } from "react";
+import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import axiosInstance from "../api/axios";
 import { useAuthStore } from "../store/auth.store";
@@ -56,8 +56,6 @@ const DOC_TYPES = [
   { value: "OTHER",         label: "Other",              icon: "📎" },
 ];
 
-const DOC_ICONS: Record<string, string> = Object.fromEntries(DOC_TYPES.map(d => [d.value, d.icon]));
-
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 const fmt = (n: number) =>
@@ -107,7 +105,7 @@ const StatCard = ({ icon, label, value, sub, color }: {
 
 // ── Document Upload Panel ─────────────────────────────────────────────────────
 
-const DocumentsTab = ({ clientId }: { clientId: number }) => {
+const DocumentsTab = () => {
   const fileRef = useRef<HTMLInputElement>(null);
   const [docs,        setDocs]        = useState<ClientDocument[]>([]);
   const [docsLoading, setDocsLoading] = useState(true);
@@ -1000,7 +998,7 @@ const ClientPortalPage = () => {
                 Upload your PAN, Aadhaar, and other KYC documents securely.
               </p>
             </div>
-            <DocumentsTab clientId={client.id} />
+            <DocumentsTab />
           </>
         )}
 

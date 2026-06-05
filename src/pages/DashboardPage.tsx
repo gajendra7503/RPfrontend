@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import axiosInstance from "../api/axios";
 import toast from "react-hot-toast";
+import { useRef } from "react";
 
 import {
   PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend,
@@ -13,6 +14,28 @@ import Card from "../components/ui/Card";
 import Loader from "../components/ui/Loader";
 import Button from "../components/ui/Button";
 
+
+// ── Extra Types ───────────────────────────────────────────────────────────────
+
+interface AtRiskClient {
+  id: number;
+  name: string;
+  atRiskCount: number;
+  atRiskGoals: string[];
+}
+
+interface ActivityClient {
+  id: number;
+  name: string;
+  lastPortalLogin: string | null;
+  lastGoalUpdate: string | null;
+  lastDocumentUpload: string | null;
+}
+
+interface AllClient {
+  id: number;
+  name: string;
+}
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -93,11 +116,41 @@ const StatCard = ({
 
 // ── Page ─────────────────────────────────────────────────────────────────────
 
+// ── Relative time ─────────────────────────────────────────────────────────────
+
+const relativeTime = (dateStr: string | null): string => {
+  if (!dateStr) return "Never";
+  const diff = Date.now() - new Date(dateStr).getTime();
+  const days = Math.floor(diff / 86_400_000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days < 30)  return `${days} days ago`;
+  if (days < 365) return `${Math.floor(days / 30)} months ago`;
+  return `${Math.floor(days / 365)} years ago`;
+};
+
+// ── Page ─────────────────────────────────────────────────────────────────────
+
 const DashboardPage = () => {
 
   const navigate = useNavigate();
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // At-Risk
+  const [atRisk, setAtRisk]     = useState<AtRiskClient[]>([]);
+  // Activity
+  const [activity, setActivity] = useState<ActivityClient[]>([]);
+  // Bulk Email
+  const [allClients, setAllClients]           = useState<AllClient[]>([]);
+  const [showBulkEmail, setShowBulkEmail]     = useState(false);
+  const [bulkSubject, setBulkSubject]         = useState("");
+  const [bulkBody, setBulkBody]               = useState("");
+  const [bulkMode, setBulkMode]               = useState<"all" | "select">("all");
+  const [selectedIds, setSelectedIds]         = useState<number[]>([]);
+  const [sendingBulk, setSendingBulk]         = useState(false);
+  const [bulkResult, setBulkResult]           = useState<string | null>(null);
+  const bulkModalRef = useRef<HTMLDivElement>(null);
 
   const fetchSummary = async () => {
     try {
@@ -111,7 +164,67 @@ const DashboardPage = () => {
     }
   };
 
-  useEffect(() => { fetchSummary(); }, []);
+  const fetchAtRisk = async () => {
+    try {
+      const res = await axiosInstance.get("/clients/at-risk");
+      setAtRisk(res.data.data ?? res.data);
+    } catch { /* non-critical */ }
+  };
+
+  const fetchActivity = async () => {
+    try {
+      const res = await axiosInstance.get("/clients/activity");
+      setActivity(res.data.data ?? res.data);
+    } catch { /* non-critical */ }
+  };
+
+  const fetchAllClients = async () => {
+    try {
+      const res = await axiosInstance.get("/clients");
+      setAllClients(res.data.data ?? res.data);
+    } catch { /* non-critical */ }
+  };
+
+  useEffect(() => {
+    fetchSummary();
+    fetchAtRisk();
+    fetchActivity();
+    fetchAllClients();
+  }, []);
+
+  const handleBulkSend = async () => {
+    if (!bulkSubject.trim() || !bulkBody.trim()) {
+      toast.error("Subject and body are required");
+      return;
+    }
+    try {
+      setSendingBulk(true);
+      const payload: { subject: string; body: string; clientIds?: number[] } = {
+        subject: bulkSubject,
+        body: bulkBody,
+      };
+      if (bulkMode === "select") {
+        if (selectedIds.length === 0) { toast.error("Select at least one client"); return; }
+        payload.clientIds = selectedIds;
+      }
+      const res = await axiosInstance.post("/clients/bulk-email", payload);
+      const count = res.data.count ?? selectedIds.length ?? allClients.length;
+      setBulkResult(`Sent to ${count} client${count !== 1 ? "s" : ""}`);
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || "Failed to send emails");
+    } finally {
+      setSendingBulk(false);
+    }
+  };
+
+  const closeBulkModal = () => {
+    setShowBulkEmail(false);
+    setBulkSubject("");
+    setBulkBody("");
+    setBulkMode("all");
+    setSelectedIds([]);
+    setBulkResult(null);
+  };
 
   // Savings progress
   const savedPct = summary && summary.totalCorpus > 0
@@ -154,9 +267,14 @@ const DashboardPage = () => {
             <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
             <p className="text-gray-400 mt-0.5 text-sm">Overview of all clients, plans and goals</p>
           </div>
-          <Button onClick={() => navigate("/clients")}>
-            + New Client
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={() => setShowBulkEmail(true)}>
+              📧 Bulk Email
+            </Button>
+            <Button onClick={() => navigate("/clients")}>
+              + New Client
+            </Button>
+          </div>
         </div>
 
 
@@ -217,12 +335,12 @@ const DashboardPage = () => {
                     <ResponsiveContainer width="100%" height={180}>
                       <PieChart>
                         <Pie data={savingsChartData} dataKey="value" outerRadius={70} innerRadius={40} paddingAngle={3}
-                          label={({ percent }) => percent > 0.05 ? `${(percent * 100).toFixed(0)}%` : ""}>
+                          label={({ percent }) => (percent ?? 0) > 0.05 ? `${((percent ?? 0) * 100).toFixed(0)}%` : ""}>
                           {savingsChartData.map((_, i) => (
                             <Cell key={i} fill={["#10B981", "#ED1C25"][i]} />
                           ))}
                         </Pie>
-                        <Tooltip formatter={(v: number) => fmtINR(v)} />
+                        <Tooltip formatter={(v) => fmtINR(Number(v ?? 0))} />
                         <Legend iconSize={10} wrapperStyle={{ fontSize: 11 }} />
                       </PieChart>
                     </ResponsiveContainer>
@@ -254,7 +372,7 @@ const DashboardPage = () => {
                     <ResponsiveContainer width="100%" height={180}>
                       <PieChart>
                         <Pie data={goalsStatusData} dataKey="value" outerRadius={70} innerRadius={40} paddingAngle={3}
-                          label={({ name, percent }) => percent > 0.05 ? `${(percent * 100).toFixed(0)}%` : ""}>
+                          label={({ percent }) => (percent ?? 0) > 0.05 ? `${((percent ?? 0) * 100).toFixed(0)}%` : ""}>
                           {goalsStatusData.map((d, i) => (
                             <Cell key={i} fill={d.color} />
                           ))}
@@ -295,7 +413,7 @@ const DashboardPage = () => {
                       <CartesianGrid strokeDasharray="3 3" stroke="#F3F4F6" />
                       <XAxis dataKey="name" tick={{ fontSize: 9 }} />
                       <YAxis tick={{ fontSize: 9 }} unit="L" />
-                      <Tooltip formatter={(v: number) => [`${v}L`, "Target"]} />
+                      <Tooltip formatter={(v) => [`${Number(v ?? 0)}L`, "Target"]} />
                       <Bar dataKey="amount" radius={[4, 4, 0, 0]}>
                         {goalTypeData.map((_, i) => (
                           <Cell key={i} fill={GOAL_COLORS[i % GOAL_COLORS.length]} />
@@ -413,10 +531,166 @@ const DashboardPage = () => {
 
             </div>
 
+          {/* ── Section: At-Risk Clients ──────────────────────────────── */}
+          <div className="mt-6">
+            <h2 className="text-sm font-semibold text-gray-800 mb-3">⚠️ At-Risk Goals</h2>
+            {atRisk.length === 0 ? (
+              <div className="bg-green-50 border border-green-200 rounded-xl p-4 text-sm text-green-700">
+                ✅ All clients are on track!
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {atRisk.map(c => (
+                  <div key={c.id} className="bg-white rounded-xl border border-yellow-100 shadow-sm p-4 flex items-center gap-4">
+                    <div className="flex-shrink-0 w-9 h-9 rounded-full bg-yellow-100 text-yellow-700 flex items-center justify-center font-bold text-sm">
+                      {c.name.charAt(0).toUpperCase()}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold text-gray-900">{c.name}</p>
+                      <p className="text-xs text-yellow-600 mt-0.5">
+                        {c.atRiskCount} at-risk goal{c.atRiskCount !== 1 ? "s" : ""}
+                        {c.atRiskGoals?.length > 0 && (
+                          <span className="text-gray-400 ml-1">
+                            — {c.atRiskGoals.slice(0, 3).join(", ")}{c.atRiskGoals.length > 3 ? "…" : ""}
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => navigate(`/clients/${c.id}`)}
+                      className="text-xs text-primary hover:underline flex-shrink-0"
+                    >
+                      View Client →
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* ── Section: Client Activity Log ──────────────────────────── */}
+          {activity.length > 0 && (
+            <div className="mt-6">
+              <h2 className="text-sm font-semibold text-gray-800 mb-3">Recent Activity</h2>
+              <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-gray-100">
+                      <th className="text-left text-xs font-semibold text-gray-500 px-4 py-3">Client</th>
+                      <th className="text-left text-xs font-semibold text-gray-500 px-4 py-3">Last Portal Login</th>
+                      <th className="text-left text-xs font-semibold text-gray-500 px-4 py-3">Last Goal Update</th>
+                      <th className="text-left text-xs font-semibold text-gray-500 px-4 py-3">Last Document Upload</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {activity.slice(0, 10).map(c => (
+                      <tr key={c.id} className="border-b border-gray-50 last:border-0 hover:bg-gray-50">
+                        <td className="px-4 py-3 flex items-center gap-2">
+                          <div className="w-7 h-7 rounded-full bg-primary text-white text-xs flex items-center justify-center font-bold flex-shrink-0">
+                            {c.name.charAt(0).toUpperCase()}
+                          </div>
+                          <span className="font-medium text-gray-800 text-xs">{c.name}</span>
+                        </td>
+                        <td className="px-4 py-3 text-xs text-gray-500">{relativeTime(c.lastPortalLogin)}</td>
+                        <td className="px-4 py-3 text-xs text-gray-500">{relativeTime(c.lastGoalUpdate)}</td>
+                        <td className="px-4 py-3 text-xs text-gray-500">{relativeTime(c.lastDocumentUpload)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
           </>
         )}
 
       </div>
+
+      {/* ── Bulk Email Modal ──────────────────────────────────────────── */}
+      {showBulkEmail && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div
+            ref={bulkModalRef}
+            className="bg-white rounded-2xl shadow-xl w-full max-w-lg p-6"
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-base font-bold text-gray-900">📧 Bulk Email</h2>
+              <button onClick={closeBulkModal} className="text-gray-400 hover:text-gray-700 text-xl">✕</button>
+            </div>
+
+            {bulkResult ? (
+              <div className="text-center py-8">
+                <div className="text-4xl mb-3">✅</div>
+                <p className="text-lg font-semibold text-green-700">{bulkResult}</p>
+                <button onClick={closeBulkModal}
+                  className="mt-4 bg-primary text-white text-sm px-5 py-2 rounded-lg hover:opacity-90">
+                  Close
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs font-medium text-gray-600">Subject *</label>
+                  <input type="text" value={bulkSubject} onChange={e => setBulkSubject(e.target.value)}
+                    placeholder="Email subject"
+                    className="border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-primary" />
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs font-medium text-gray-600">Body *</label>
+                  <textarea value={bulkBody} onChange={e => setBulkBody(e.target.value)}
+                    rows={5} placeholder="Email body..."
+                    className="border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none focus:border-primary resize-none" />
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <label className="text-xs font-medium text-gray-600">Recipients</label>
+                  <div className="flex gap-4">
+                    <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                      <input type="radio" checked={bulkMode === "all"} onChange={() => setBulkMode("all")} />
+                      All clients ({allClients.length})
+                    </label>
+                    <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                      <input type="radio" checked={bulkMode === "select"} onChange={() => setBulkMode("select")} />
+                      Select clients
+                    </label>
+                  </div>
+
+                  {bulkMode === "select" && (
+                    <div className="border border-gray-200 rounded-lg max-h-40 overflow-y-auto p-2 space-y-1">
+                      {allClients.map(c => (
+                        <label key={c.id} className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer hover:bg-gray-50 px-2 py-1 rounded">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.includes(c.id)}
+                            onChange={e => setSelectedIds(prev =>
+                              e.target.checked ? [...prev, c.id] : prev.filter(i => i !== c.id)
+                            )}
+                          />
+                          {c.name}
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex gap-2 pt-2">
+                  <button onClick={handleBulkSend} disabled={sendingBulk}
+                    className="flex-1 bg-primary text-white text-sm py-2.5 rounded-lg hover:opacity-90 disabled:opacity-60">
+                    {sendingBulk ? "Sending..." : "Send Email"}
+                  </button>
+                  <button onClick={closeBulkModal}
+                    className="border border-gray-200 text-gray-600 text-sm px-5 py-2.5 rounded-lg hover:bg-gray-50">
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
     </DashboardLayout>
   );
 };

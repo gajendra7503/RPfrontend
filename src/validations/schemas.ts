@@ -94,34 +94,34 @@ export const retirementSchema = z
       .optional(),
 
     currentAge: z
-      .number({ invalid_type_error: "Current age is required" })
+      .number({ message: "Current age is required" })
       .int("Age must be a whole number")
       .min(18, "Minimum age is 18")
       .max(80, "Maximum age is 80"),
 
     retirementAge: z
-      .number({ invalid_type_error: "Retirement age is required" })
+      .number({ message: "Retirement age is required" })
       .int("Age must be a whole number")
       .min(40, "Retirement age must be at least 40")
       .max(80, "Retirement age must be at most 80"),
 
     monthlyExpense: z
-      .number({ invalid_type_error: "Monthly expense is required" })
+      .number({ message: "Monthly expense is required" })
       .min(1000, "Monthly expense must be at least ₹1,000")
       .max(10_000_000, "Monthly expense seems too high"),
 
     inflationRate: z
-      .number({ invalid_type_error: "Inflation rate is required" })
+      .number({ message: "Inflation rate is required" })
       .min(1, "Inflation rate must be at least 1%")
       .max(30, "Inflation rate must be at most 30%"),
 
     expectedReturn: z
-      .number({ invalid_type_error: "Expected return is required" })
+      .number({ message: "Expected return is required" })
       .min(1, "Expected return must be at least 1%")
       .max(50, "Expected return must be at most 50%"),
 
     currentSavings: z
-      .number({ invalid_type_error: "Current savings is required" })
+      .number({ message: "Current savings is required" })
       .min(0, "Current savings cannot be negative"),
   })
   .refine((data) => data.retirementAge > data.currentAge, {

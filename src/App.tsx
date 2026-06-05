@@ -11,6 +11,7 @@ import ProfilePage from "./pages/ProfilePage";
 import AdminClientsPage from "./pages/AdminClientsPage";
 import ClientsPage from "./pages/ClientsPage";
 import ClientDetailPage from "./pages/ClientDetailPage";
+import LeadsPage from "./pages/LeadsPage";
 import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import ClientPortalPage from "./pages/ClientPortalPage";
 
@@ -39,6 +40,7 @@ function App() {
         <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
         <Route path="/clients" element={<ProtectedRoute><ClientsPage /></ProtectedRoute>} />
         <Route path="/clients/:id" element={<ProtectedRoute><ClientDetailPage /></ProtectedRoute>} />
+        <Route path="/leads" element={<ProtectedRoute><LeadsPage /></ProtectedRoute>} />
 
         {/* Client Portal */}
         <Route path="/client-portal" element={<ClientRoute><ClientPortalPage /></ClientRoute>} />

@@ -59,6 +59,7 @@ const SidebarContent = ({ onClose }: { onClose?: () => void }) => {
 
         <Label text="Clients & Goals" />
         {navLink("/clients", "👥", "All Clients")}
+        {navLink("/leads", "🎯", "Leads")}
 
         {insideClient && (
           <div className="ml-3 mt-1 flex flex-col gap-0.5 border-l-2 border-[#2A2D36] pl-3">

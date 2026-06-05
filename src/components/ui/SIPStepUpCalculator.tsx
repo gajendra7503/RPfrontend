@@ -59,33 +59,63 @@ const fmtFull = (v: number) =>
 // ── Slider ────────────────────────────────────────────────────────────────────
 
 interface SliderProps {
-  label:   string;
-  value:   number;
-  min:     number;
-  max:     number;
-  step:    number;
-  display: string;
+  label:    string;
+  value:    number;
+  min:      number;
+  max:      number;
+  step:     number;
+  display:  string;
+  unit?:    string; // suffix shown in the manual input (e.g. "%", "years")
   onChange: (v: number) => void;
 }
 
-const Slider = ({ label, value, min, max, step, display, onChange }: SliderProps) => (
-  <div>
-    <div className="flex justify-between items-center mb-1">
-      <label className="text-xs font-medium text-gray-600">{label}</label>
-      <span className="text-xs font-bold text-gray-900 bg-gray-100 px-2 py-0.5 rounded-md">
-        {display}
-      </span>
+const Slider = ({ label, value, min, max, step, display, unit = "", onChange }: SliderProps) => {
+  const [inputVal, setInputVal] = useState(String(value));
+  const [editing,  setEditing]  = useState(false);
+
+  // Keep local text in sync when slider moves (and we're not mid-edit)
+  const syncedDisplay = editing ? inputVal : String(value);
+
+  const commit = (raw: string) => {
+    const n = parseFloat(raw);
+    if (!isNaN(n)) {
+      const clamped = Math.min(max, Math.max(min, n));
+      onChange(clamped);
+      setInputVal(String(clamped));
+    } else {
+      setInputVal(String(value)); // revert on bad input
+    }
+    setEditing(false);
+  };
+
+  return (
+    <div>
+      <div className="flex justify-between items-center mb-1">
+        <label className="text-xs font-medium text-gray-600">{label}</label>
+        <div className="flex items-center gap-1">
+          <input
+            type="text"
+            value={syncedDisplay}
+            onFocus={() => { setEditing(true); setInputVal(String(value)); }}
+            onChange={e => setInputVal(e.target.value)}
+            onBlur={e => commit(e.target.value)}
+            onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+            className="w-20 text-xs font-bold text-gray-900 bg-gray-100 px-2 py-0.5 rounded-md text-right border border-transparent focus:border-primary focus:bg-white focus:outline-none transition"
+          />
+          {unit && <span className="text-xs text-gray-500">{unit}</span>}
+        </div>
+      </div>
+      <input
+        type="range" min={min} max={max} step={step} value={value}
+        onChange={e => { onChange(Number(e.target.value)); setInputVal(e.target.value); }}
+        className="w-full accent-primary h-1.5 rounded-full cursor-pointer"
+      />
+      <div className="flex justify-between text-[10px] text-gray-300 mt-0.5">
+        <span>{min}</span><span>{max}</span>
+      </div>
     </div>
-    <input
-      type="range" min={min} max={max} step={step} value={value}
-      onChange={e => onChange(Number(e.target.value))}
-      className="w-full accent-primary h-1.5 rounded-full cursor-pointer"
-    />
-    <div className="flex justify-between text-[10px] text-gray-300 mt-0.5">
-      <span>{min}</span><span>{max}</span>
-    </div>
-  </div>
-);
+  );
+};
 
 // ── Main component ────────────────────────────────────────────────────────────
 
@@ -107,7 +137,7 @@ const SIPStepUpCalculator = () => {
 
   // Total amount invested (flat vs step-up)
   const totalFlatInvested = initialSIP * 12 * years;
-  const totalStepInvested = data.reduce((s, r, i) => {
+  const totalStepInvested = data.reduce((s, _r, i) => {
     // SIP for year i+1 = initialSIP * (1 + stepUpPct/100)^i
     const sip = initialSIP * Math.pow(1 + stepUpPct / 100, i);
     return s + sip * 12;
@@ -128,27 +158,31 @@ const SIPStepUpCalculator = () => {
         {/* ── Controls ── */}
         <div className="space-y-5">
           <Slider
-            label="Initial Monthly SIP"
+            label="Initial Monthly SIP (₹)"
             value={initialSIP} min={1000} max={200000} step={1000}
-            display={fmtFull(initialSIP)}
+            display={String(initialSIP)}
+            unit="₹"
             onChange={setInitialSIP}
           />
           <Slider
             label="Annual Step-Up"
             value={stepUpPct} min={0} max={50} step={1}
-            display={`${stepUpPct}% / year`}
+            display={String(stepUpPct)}
+            unit="% / yr"
             onChange={setStepUpPct}
           />
           <Slider
             label="Expected Return (p.a.)"
             value={returnRate} min={4} max={30} step={0.5}
-            display={`${returnRate}%`}
+            display={String(returnRate)}
+            unit="%"
             onChange={setReturnRate}
           />
           <Slider
             label="Investment Horizon"
             value={years} min={1} max={40} step={1}
-            display={`${years} years`}
+            display={String(years)}
+            unit="yrs"
             onChange={setYears}
           />
 
@@ -208,8 +242,8 @@ const SIPStepUpCalculator = () => {
                 width={56}
               />
               <Tooltip
-                formatter={(val: number, name: string) => [
-                  fmtShort(val),
+                formatter={(val, name) => [
+                  fmtShort(Number(val ?? 0)),
                   name === "flat" ? "Flat SIP" : "Step-Up SIP",
                 ]}
                 labelFormatter={(y) => `Year ${y}`}

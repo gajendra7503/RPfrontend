@@ -31,21 +31,21 @@ const clientSchema = z.object({
 });
 
 const planSchema = z.object({
-  currentAge:     z.number({ invalid_type_error: "Required" }).min(18).max(80),
-  retirementAge:  z.number({ invalid_type_error: "Required" }).min(40).max(85),
-  monthlyExpense: z.number({ invalid_type_error: "Required" }).min(1),
-  inflationRate:  z.number({ invalid_type_error: "Required" }).min(1).max(30),
-  expectedReturn: z.number({ invalid_type_error: "Required" }).min(1).max(50),
-  currentSavings: z.number({ invalid_type_error: "Required" }).min(0),
+  currentAge:     z.number({ message: "Required" }).min(18).max(80),
+  retirementAge:  z.number({ message: "Required" }).min(40).max(85),
+  monthlyExpense: z.number({ message: "Required" }).min(1),
+  inflationRate:  z.number({ message: "Required" }).min(1).max(30),
+  expectedReturn: z.number({ message: "Required" }).min(1).max(50),
+  currentSavings: z.number({ message: "Required" }).min(0),
 }).refine(d => d.retirementAge > d.currentAge, { message: "Retirement age must be > current age", path: ["retirementAge"] });
 
 const goalSchema = z.object({
   title:               z.string().min(2),
   type:                z.string(),
-  targetAmount:        z.number({ invalid_type_error: "Required" }).min(1),
-  targetYear:          z.number({ invalid_type_error: "Required" }),
-  currentSavings:      z.number({ invalid_type_error: "Required" }).min(0),
-  monthlyContribution: z.number({ invalid_type_error: "Required" }).min(0),
+  targetAmount:        z.number({ message: "Required" }).min(1),
+  targetYear:          z.number({ message: "Required" }),
+  currentSavings:      z.number({ message: "Required" }).min(0),
+  monthlyContribution: z.number({ message: "Required" }).min(0),
   status:              z.string(),
   notes:               z.string().optional(),
 });
